@@ -85,13 +85,15 @@ export interface Folder {
   root: string;
   name: string;
   files: FileInfo[];
+  /** Every folder inside, also the empty ones. */
+  folders: string[];
   /** There were more files than are listed. */
   truncated: boolean;
   settings: Settings;
 }
 
 export type ServerEvent =
-  | { type: 'files'; files: FileInfo[]; truncated: boolean }
+  | ({ type: 'files' } & Pick<Folder, 'files' | 'folders' | 'truncated'>)
   | { type: 'output'; text: string }
   | { type: 'exit'; code: number | null; stopped: boolean }
   | { type: 'lsp'; message: any }

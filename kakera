@@ -8,7 +8,13 @@ if [ -z "${KAKERA_BROWSER:-}" ]; then
   for name in google-chrome-stable google-chrome chromium chromium-browser microsoft-edge brave-browser; do
     if KAKERA_BROWSER=$(command -v "$name"); then break; fi
   done
-  [ -n "$KAKERA_BROWSER" ] || { echo 'Google ChromeかChromiumが必要です。' >&2; exit 1; }
+  if [ -z "$KAKERA_BROWSER" ]; then
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+      ja*) echo 'Google ChromeかChromiumが必要です。' >&2 ;;
+      *) echo 'Kakera needs Google Chrome or Chromium.' >&2 ;;
+    esac
+    exit 1
+  fi
   export KAKERA_BROWSER
 fi
 exec node "$here/dist/server.js" "$@"

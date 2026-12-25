@@ -9,6 +9,7 @@ import type { Range } from '../shared/scan.ts';
 import type { MenuState } from './ui.tsx';
 import { Lsp, type Mark } from './lsp.ts';
 import * as terminal from './terminal.ts';
+import { kindName, type Language, preferred, speak, tr } from './i18n.ts';
 
 export interface PaneInfo {
   id: number;
@@ -37,10 +38,13 @@ interface State {
   recent: string[];
   home: string;
   theme: 'light' | 'dark';
+  language: Language;
   wine: boolean;
   columns: Column[];
   active: number | null;
   expanded: string[];
+  /** The folders that are open in the list. */
+  unfolded: string[];
   /** Goes up whenever something inside an open file changed. */
   tick: number;
   marks: Record<string, Mark[]>;
@@ -61,8 +65,8 @@ interface State {
   designName: string;
   dialog: Dialog;
   menu: MenuState | null;
-  /** What is being added in the list: a file, or a function to the file with this path. */
-  adding: 'file' | { path: string } | null;
+  /** What is being added in the list: a file or a folder inside `folder` ('' is the top), or a function to the file `path`. */
+  adding: { kind: 'file' | 'folder'; folder: string } | { kind: 'function'; path: string } | null;
   search: string;
   /** The name whose uses are listed, rather than a search. */
   uses: string | null;
@@ -70,7 +74,7 @@ interface State {
 }
 
 export const useStore = create<State>(() => ({
-  ready: false, alive: true, folder: null, recent: [], home: '', theme: 'light', wine: true, columns: [], active: null, expanded: [], tick: 0, marks: {},
+  ready: false, alive: true, folder: null, recent: [], home: '', theme: 'light', language: 'ja', wine: true, columns: [], active: null, expanded: [], unfolded: [], tick: 0, marks: {},
   building: false, running: false, result: null, buildError: null, output: '', tab: 'problems', panel: true, sidebar: true, sidebarSize: 264, panelSize: 190,
   notice: null, design: null, designState: 'off', designName: '', dialog: null, menu: null, adding: null, search: '', uses: null, hits: null,
 }));
@@ -157,14 +161,32 @@ export const saveAll = async () => {
   await Promise.all([...docs.values()].map((d) => d.write()));
 };
 
-function filesChanged(files: FileInfo[], truncated: boolean) {
+function filesChanged({ files, folders, truncated }: Pick<Folder, 'files' | 'folders' | 'truncated'>) {
   const folder = get().folder;
   if (!folder) return;
   const before = folder.files.map((f) => f.path).join('\n');
-  set({ folder: { ...folder, files, truncated } });
+  set({ folder: { ...folder, files, folders, truncated } });
   const times = new Map(files.map((f) => [f.path, f.mtime]));
   for (const doc of docs.values()) if (!doc.path.startsWith('/')) void doc.noticed(times.get(doc.path)).catch(fail);
   if (before !== files.map((f) => f.path).join('\n')) void call('lspCommands').catch(() => {});
+}
+
+/** `a/b/c.cpp` → `a`, `a/b` */
+const foldersOf = (path: string) => path.split('/').slice(0, -1).map((_, k, all) => all.slice(0, k + 1).join('/'));
+const unfold = (unfolded: string[], folders: string[]) => [...new Set([...unfolded, ...folders])];
+export function toggleFolder(path: string) {
+  set((s) => ({ unfolded: s.unfolded.includes(path) ? s.unfolded.filter((p) => p !== path) : [...s.unfolded, path] }));
+  remember();
+}
+export const startAdding = (kind: 'file' | 'folder', folder = '') =>
+  set((s) => ({ adding: { kind, folder }, unfolded: folder ? unfold(s.unfolded, [...foldersOf(folder), folder]) : s.unfolded }));
+export async function createFolder(typed: string): Promise<boolean> {
+  const path = typed.trim().replace(/\/+$/, '');
+  return attempt(async () => {
+    filesChanged(await call<Folder>('createFolder', { path }));
+    set((s) => ({ unfolded: unfold(s.unfolded, [...foldersOf(path), path]) }));
+    remember();
+  });
 }
 
 export async function createFile(typed: string): Promise<boolean> {
@@ -174,11 +196,11 @@ export async function createFile(typed: string): Promise<boolean> {
   const isHeader = /\.(?:h|hh|hpp|hxx)$/i.test(path);
   return attempt(async () => {
     const folder = await call<Folder>('create', { path, text: isHeader ? '#pragma once\n' : '' });
-    filesChanged(folder.files, folder.truncated);
+    filesChanged(folder);
     await load(path);
     set((s) => ({ expanded: [...new Set([...s.expanded, path])] }));
     openPart(path, 'all');
-    if (isSource(path) && usesCMake()) tell(`${path} をビルドに入れるには、CMakeLists.txt にも書いてください。`);
+    if (isSource(path) && usesCMake()) tell(tr('addToLists', { path }));
   });
 }
 export const usesCMake = () => !!get().folder?.files.some((f) => f.path === 'CMakeLists.txt');
@@ -187,7 +209,7 @@ export async function makeLists(): Promise<boolean> {
   return attempt(async () => {
     await saveAll();
     const folder = await call<Folder>('makeLists');
-    filesChanged(folder.files, folder.truncated);
+    filesChanged(folder);
     openPart('CMakeLists.txt', 'all');
   });
 }
@@ -206,8 +228,9 @@ export async function renameFile(from: string, typed: string): Promise<boolean> 
     set((s) => ({
       columns: s.columns.map((c) => ({ ...c, panes: c.panes.map((p) => (p.path === from ? { ...p, id: nextId++, path: to } : p)) })),
       expanded: s.expanded.map((p) => (p === from ? to : p)),
+      unfolded: unfold(s.unfolded, foldersOf(to)),
     }));
-    filesChanged(folder.files, folder.truncated);
+    filesChanged(folder);
     remember();
   });
 }
@@ -217,8 +240,8 @@ export const trashFile = (path: string) =>
     const folder = await call<Folder>('trash', { path });
     closeFile(path);
     delete savedMine[path];
-    filesChanged(folder.files, folder.truncated);
-    tell(`${path} をゴミ箱に移しました。`);
+    filesChanged(folder);
+    tell(tr('trashed', { path }));
   });
 export function closeFile(path: string) {
   set((s) => {
@@ -269,7 +292,7 @@ export function openPart(path: string, key: string, place: Place = 'here', at: n
       if (place === 'here') panes.splice(k, 1, { ...pane, size: panes[k].size });
       else panes.splice(k + (place === 'below' ? 1 : 0), 0, { ...pane, size: average(panes) });
     }
-    return { columns, active: pane.id };
+    return { columns, active: pane.id, unfolded: path.startsWith('/') ? s.unfolded : unfold(s.unfolded, foldersOf(path)) };
   });
   load(path).catch((error) => {
     fail(error);
@@ -302,7 +325,7 @@ export function goBack(back: boolean) {
   const from = back ? behind : ahead;
   const target = from.pop();
   const now = spot();
-  if (!target) return tell(back ? 'これより前はありません。' : 'これより先はありません。');
+  if (!target) return tell(back ? tr('noBack') : tr('noForward'));
   if (!docs.has(target.path)) return goBack(back);
   const [keptBehind, keptAhead] = [behind, ahead];
   const key = target.key === 'all' || docs.get(target.path)!.part(target.key) ? target.key : 'all';
@@ -325,11 +348,11 @@ export function closeOthers(id: number) {
 function nameFor(doc: Doc, ranges: Range[]): string {
   const name = (at: number) => {
     const part = doc.parts.find((p) => p.kind !== 'mine' && p.ranges.some((r) => at >= r.from && at <= r.to));
-    return part && (part.name || { header: 'ヘッダー', type: '型・定数', variable: '変数', other: 'その他' }[part.key as 'header']);
+    return part && (part.name || kindName(part.key));
   };
   const [first, last] = [name(ranges[0].from), name(ranges.at(-1)!.to)];
   if (first && last && first !== last) return `${first}〜${last}`;
-  return first || last ? `${first ?? last} の一部` : '範囲';
+  return first || last ? tr('partOf', { name: first ?? last! }) : tr('range');
 }
 /** Opens the selected lines in a pane of their own, and keeps them in the list. */
 export function splitMine(doc: Doc, ranges: readonly Range[]) {
@@ -347,7 +370,7 @@ export function renameMine(path: string, key: string) {
     tick();
     remember();
   };
-  set({ dialog: { kind: 'rename', title: '範囲の名前', name: doc.part(key)?.name ?? '', done } });
+  set({ dialog: { kind: 'rename', title: tr('rangeName'), name: doc.part(key)?.name ?? '', done } });
 }
 /** Only the entry in the list goes; the text stays. */
 export function forgetMine(path: string, key: string) {
@@ -359,7 +382,7 @@ export function forgetMine(path: string, key: string) {
 
 /* ---- Names ---- */
 
-const cannotAsk = () => lsp.state !== 'ready' && (tell(lsp.state === 'missing' ? 'これにはclangdが必要です。' : '準備中です。少し待ってから、もう一度試してください。', true), true);
+const cannotAsk = () => lsp.state !== 'ready' && (tell(lsp.state === 'missing' ? tr('needClangd') : tr('notReady'), true), true);
 
 export async function findUses(doc: Doc, position: number, name: string) {
   if (cannotAsk()) return;
@@ -370,7 +393,7 @@ export async function findUses(doc: Doc, position: number, name: string) {
     const text = path.startsWith('/') ? null : await load(path).catch(() => null);
     if (text) hits.push({ path, line: range.start.line + 1, column: range.start.character + 1, text: text.state.doc.line(Math.min(range.start.line + 1, text.state.doc.lines)).text });
   }
-  if (!hits.length) return tell(`${name} を使っている場所は見つかりません。`);
+  if (!hits.length) return tell(tr('noUses', { name }));
   searchTurn++;
   set({ hits, uses: name, search: '', tab: 'search', panel: true });
 }
@@ -378,12 +401,12 @@ export async function findUses(doc: Doc, position: number, name: string) {
 export function renameAt(doc: Doc, position: number, name: string) {
   if (cannotAsk()) return;
   const done = async (next: string) => {
-    if (!/^[A-Za-z_]\w*$/.test(next)) return tell('この名前は使えません。', true);
+    if (!/^[A-Za-z_]\w*$/.test(next)) return tell(tr('fail.BAD_NAME'), true);
     const answer = await lsp.ask('rename', doc, position, { newName: next }, 15_000);
     const changes: [string, any[]][] = answer?.changes ? Object.entries(answer.changes) : (answer?.documentChanges ?? []).map((c: any) => [c.textDocument.uri, c.edits]);
-    if (!changes.length) return tell(`${name} の名前は変えられません。`, true);
+    if (!changes.length) return tell(tr('cannotRename', { name }), true);
     const files = changes.map(([uri, edits]) => ({ path: lsp.path(uri), edits }));
-    if (files.some((f) => f.path.startsWith('/'))) return tell(`${name} はこのフォルダの外で決められた名前なので、変えられません。`, true);
+    if (files.some((f) => f.path.startsWith('/'))) return tell(tr('outsideName', { name }), true);
     const open = await Promise.all(files.map((f) => load(f.path))).catch(fail);
     if (!open) return;
     let count = 0;
@@ -393,15 +416,15 @@ export function renameAt(doc: Doc, position: number, name: string) {
       count += edits.length;
       open[k].edit(edits.map((e) => ({ from: at(e.range.start), to: at(e.range.end), insert: e.newText })));
     });
-    tell(`${name} を ${next} に変えました（${files.length}ファイル、${count}か所）。`);
+    tell(tr('renamed', { name, next, files: files.length, count }));
   };
-  set({ dialog: { kind: 'rename', title: `${name} の名前を変える`, name, done } });
+  set({ dialog: { kind: 'rename', title: tr('renameName', { name }), name, done } });
 }
 
 export function addFunctionTo(path: string) {
   if (!isCode(path)) return;
   load(path).catch(fail);
-  set((s) => ({ sidebar: true, adding: { path }, expanded: [...new Set([...s.expanded, path])] }));
+  set((s) => ({ sidebar: true, adding: { kind: 'function', path }, expanded: [...new Set([...s.expanded, path])], unfolded: unfold(s.unfolded, foldersOf(path)) }));
 }
 
 /** The next mistake, from where the cursor is. */
@@ -410,7 +433,7 @@ export function nextProblem(back: boolean) {
   const doc = here && docs.get(here.path);
   const line = doc ? doc.state.doc.lineAt(Math.min(views.get(here.id)?.at() ?? 0, doc.state.doc.length)).number : 0;
   const all = Object.entries(get().marks).flatMap(([path, marks]) => marks.map((m) => ({ path, line: m.line + 1, column: m.column + 1 })));
-  if (!all.length) return tell('問題は見つかっていません。');
+  if (!all.length) return tell(tr('noProblems'));
   const paths = [here?.path ?? '', ...Object.keys(get().marks).filter((p) => p !== here?.path)];
   all.sort((a, b) => paths.indexOf(a.path) - paths.indexOf(b.path) || a.line - b.line);
   const after = back ? all.findLast((m) => m.path === here?.path && m.line < line) : all.find((m) => m.path !== here?.path || m.line > line);
@@ -468,7 +491,7 @@ export function step(doc: Doc, back: boolean) {
 export async function addFunction(path: string, typed: string, designed?: DesignFunction): Promise<boolean> {
   const made = newFunction(typed, path, designed);
   if (!made) {
-    tell('関数の名前に使えない文字があります。', true);
+    tell(tr('badFunction'), true);
     return false;
   }
   const doc = await load(path).catch(fail);
@@ -506,23 +529,23 @@ export function startPart(doc: Doc, key: string): number {
 export async function build(thenRun = false) {
   const { building, running, folder } = get();
   if (building || !folder) return;
-  if (thenRun && running) return tell('すでに実行中です。止めてから、もう一度実行してください。', true);
+  if (thenRun && running) return tell(tr('alreadyRunning'), true);
   set({ building: true, buildError: null, panel: true, tab: 'build' });
   try {
     await saveAll();
     const stuck = [...docs.values()].find((d) => d.dirty && !d.readOnly);
-    if (stuck) throw new Error(`${stuck.path} を保存できていないため、ビルドを始めませんでした。`);
+    if (stuck) throw new Error(tr('stuck', { path: stuck.path }));
     const here = activePane();
     const result = await call<BuildResult>('build', { active: here?.path ?? null });
     set({ result, building: false });
     if (!result.ok || !thenRun) return;
-    if (result.kind === 'none') return tell('実行できるプログラムがありません。ビルドはできています。');
-    if (result.kind === 'dll') return tell('DLLはそのままでは実行できません。ビルドはできています。');
+    if (result.kind === 'none') return tell(tr('nothingToRun'));
+    if (result.kind === 'dll') return tell(tr('dllOnly'));
     set({ output: '', tab: 'run', running: true });
     try {
       const { first } = await call('run', { exe: result.output });
       set({ wine: true });
-      if (first) tell('初めての実行です。Wineの準備に少し時間がかかります。');
+      if (first) tell(tr('firstRun'));
     } catch (error) {
       set({ running: false, output: `${explain(error)}\n` });
       if (error instanceof ApiError && error.code === 'NO_WINE') set({ wine: false });
@@ -544,7 +567,7 @@ export async function changeSettings(change: Partial<Settings>) {
     if ('includes' in change) {
       for (const doc of docs.values()) if (!doc.readOnly) void call<OpenedFile>('read', { path: doc.path }).then((file) => (doc.inherited = file.inherited), () => {});
     }
-    if ('includes' in change && missing.length) tell(`インクルードパスのフォルダが見つかりません: ${missing.join('、')}`, true);
+    if ('includes' in change && missing.length) tell(tr('noIncludeFolder', { paths: missing.join(', ') }), true);
     if ('crescode' in change) await refreshDesign();
   });
 }
@@ -600,12 +623,12 @@ let rememberTimer: ReturnType<typeof setTimeout>;
 export function remember() {
   clearTimeout(rememberTimer);
   rememberTimer = setTimeout(() => {
-    const { folder, columns, active, expanded } = get();
+    const { folder, columns, active, expanded, unfolded } = get();
     if (!folder) return;
     const own = columns.map((c) => ({ ...c, panes: c.panes.filter((p) => !p.path.startsWith('/')) })).filter((c) => c.panes.length);
     for (const doc of docs.values()) savedMine[doc.path] = doc.saveMine();
     const mine = Object.fromEntries(Object.entries(savedMine).filter(([, list]) => list.length));
-    void call('state', { key: 'layouts', value: { [folder.root]: { columns: own, active, expanded, mine } } }).catch(() => {});
+    void call('state', { key: 'layouts', value: { [folder.root]: { columns: own, active, expanded, unfolded, mine } } }).catch(() => {});
   }, 400);
 }
 /** Goes to the terminal, or back to the editor from there. */
@@ -633,6 +656,16 @@ export function setTheme(theme: 'light' | 'dark') {
   void call('state', { key: 'theme', value: theme }).catch(() => {});
 }
 
+export function setLanguage(language: Language) {
+  // The window is drawn anew in the other language, and the cursor stays where it is.
+  const { active } = get();
+  const at = active === null ? undefined : views.get(active)?.at();
+  if (active !== null && at !== undefined) goals.set(active, at);
+  speak(language);
+  set({ language, notice: null });
+  void call('state', { key: 'language', value: language }).catch(() => {});
+}
+
 const startLsp = () => {
   const { folder } = get();
   if (folder) void lsp.start(folder.root, docs.values());
@@ -645,7 +678,7 @@ async function show(folder: Folder, layouts: Record<string, any>) {
   behind = [];
   ahead = [];
   savedMine = { ...layouts?.[folder.root]?.mine };
-  set({ folder, columns: [], active: null, expanded: [], marks: {}, result: null, buildError: null, output: '', hits: null, uses: null, search: '', dialog: null, menu: null, adding: null, design: null, designState: 'off', tab: 'problems' });
+  set({ folder, columns: [], active: null, expanded: [], unfolded: [], marks: {}, result: null, buildError: null, output: '', hits: null, uses: null, search: '', dialog: null, menu: null, adding: null, design: null, designState: 'off', tab: 'problems' });
   if (openRoot !== folder.root) terminal.leave();
   openRoot = folder.root;
   document.title = `${folder.name} - Kakera`;
@@ -664,13 +697,14 @@ async function show(folder: Folder, layouts: Record<string, any>) {
         if (p.id === saved.active) active = id;
         return { ...p, id };
       });
-    const expanded = (saved.expanded ?? []).filter((p: string) => paths.has(p));
+    const known = new Set(folder.folders);
+    const expanded: string[] = (saved.expanded ?? []).filter((p: string) => paths.has(p));
     await Promise.all([...new Set([...columns.flatMap((c) => c.panes.map((p) => p.path)), ...expanded])].map((p) => load(p).catch(() => {})));
     // A function that was deleted meanwhile has nothing to show.
     const kept = columns
       .map((c) => ({ ...c, panes: c.panes.filter((p) => docs.has(p.path) && (p.key === 'all' || docs.get(p.path)!.part(p.key))) }))
       .filter((c) => c.panes.length);
-    return set({ columns: kept, active: kept.some((c) => c.panes.some((p) => p.id === active)) ? active : (kept[0]?.panes[0]?.id ?? null), expanded });
+    return set({ columns: kept, active: kept.some((c) => c.panes.some((p) => p.id === active)) ? active : (kept[0]?.panes[0]?.id ?? null), expanded, unfolded: saved.unfolded?.filter((p: string) => known.has(p)) ?? unfold([], expanded.flatMap(foldersOf)) });
   }
   // The first time: the file with main, opened at main.
   const code = folder.files.filter((f) => isCode(f.path)).slice(0, 40);
@@ -700,19 +734,21 @@ export async function start() {
   const { folder, state, wine, home } = await call('start');
   const theme = state.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
+  const language = state.language === 'ja' || state.language === 'en' ? state.language : preferred();
+  speak(language);
   const { sidebar = true, sidebarSize = 264, panelSize = 190, panel = true } = state.sizes ?? {};
-  set({ ready: true, wine, home, recent: state.recent ?? [], theme, sidebar, sidebarSize, panelSize, panel });
+  set({ ready: true, wine, home, recent: state.recent ?? [], theme, language, sidebar, sidebarSize, panelSize, panel });
   call<ApiIndex>('api').then((index) => (api = index), fail);
   if (folder) await show(folder, state.layouts);
   setInterval(() => document.visibilityState === 'visible' && void refreshDesign(), 4000);
 }
 
 export function receive(event: ServerEvent) {
-  if (event.type === 'files') filesChanged(event.files, event.truncated);
+  if (event.type === 'files') filesChanged(event);
   // Programs that print without end must not fill the memory.
   else if (event.type === 'output') set((s) => ({ output: (s.output + event.text).slice(-200_000) }));
   else if (event.type === 'exit') {
-    const code = event.stopped ? '止めました' : `終了しました（終了コード ${event.code ?? '不明'}）`;
+    const code = event.stopped ? tr('stopped') : tr('ended', { code: event.code ?? tr('unknown') });
     set((s) => ({ running: false, output: `${s.output}${!s.output || s.output.endsWith('\n') ? '' : '\n'}--- ${code} ---\n` }));
   } else if (event.type === 'lsp') lsp.receive(event.message);
   else if (event.type === 'terminal') terminal.received(event.text, event.at);

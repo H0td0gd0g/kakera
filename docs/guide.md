@@ -2,8 +2,6 @@
 
 [Back to the README](../README.md) / [日本語](guide.ja.md)
 
-The interface is in Japanese, so its labels are given here as they appear.
-
 ## Start
 
 ```sh
@@ -13,6 +11,7 @@ scripts/install.sh       # add menu and desktop icons and the kakera command ("r
 ```
 
 Closing the window ends Kakera. What you write is saved automatically.
+Switch the language with 日本語 and EN at the top right. At first it follows your system.
 
 ## Requirements
 
@@ -52,27 +51,34 @@ Where apt has Node.js 20.11 or later, such as Debian 13 or Kali, `sudo apt insta
 | Ctrl+D, Ctrl+Shift+↑↓, Ctrl+/ | Duplicate a line, move a line, comment |
 | Ctrl+W | Expand the selection |
 | Shift twice, Ctrl+N | Open a function or file by name |
-| Ctrl+F | Search all files (in ファイル全体, the whole file, search and replace in that file) |
+| Ctrl+F | Search all files (in Whole file, search and replace in that file) |
 | Ctrl+F4 | Close this pane |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo (Ctrl+Y deletes a line in CLion) |
 
+## Files and folders
+
+Click a folder in the list to open or close it. The number beside a closed folder is how many errors are in it.
+Add files and folders with the buttons at the top of the list, or by right-clicking a folder.
+To move a file to another folder, choose Rename and type a path such as `src/util.cpp`.
+`build`, `cmake-build-*`, `node_modules` and folders starting with `.` are not shown.
+
 ## Choose what to edit
 
-- Select lines, right-click and choose 選んだ範囲だけを開く (open only the selection). Dragging over line numbers selects whole lines.
-- Drag 上に○行 (○ lines above) or 下に○行 (○ lines below) at the edges of a pane to show more or less.
+- Select lines, right-click and choose Open only the selection. Dragging over line numbers selects whole lines.
+- Drag the lines above or lines below label at the edges of a pane to show more or less.
 
 The range stays in the list, where a right-click renames or removes it. Removing it does not delete any code.
 
 ## Building
 
 - A folder with a `CMakeLists.txt` is built with CMake as written, into `cmake-build-x64` or `cmake-build-x86`. If it makes several programs, the one that uses the open file is run.
-- Any other folder is built automatically. CMakeLists.txtを作る in the settings switches to a CMake file that does the same.
+- Any other folder is built automatically. Create CMakeLists.txt in the settings switches to a CMake file that does the same.
 
 Program arguments and include paths are in the settings. Include paths apply to both completion and building, and in CMake folders they are searched after those in `CMakeLists.txt`. They do not affect commands that call the compiler directly, such as `add_custom_command`.
 
 ## Terminal
 
-ターミナル at the bottom is your usual shell, in the open folder. It keeps running while you use other tabs, and ends when you open another folder or close the window.
+Terminal at the bottom is your usual shell, in the open folder. It keeps running while you use other tabs, and ends when you open another folder or close the window.
 Keys such as Ctrl+R and F5 go to the shell while you are in it. Copy with Ctrl+Shift+C and paste with Ctrl+Shift+V.
 
 ## What happens automatically
@@ -98,6 +104,7 @@ The table of functions, headers and libraries is made from the installed MinGW a
 | `web/shown.ts`, `web/docs.ts` | Showing only a part, undo, saving |
 | `server/build.ts`, `server/toolchain.ts` | Building, running, the table of functions |
 | `server/terminal.ts`, `server/pty.py`, `web/terminal.ts` | Terminal |
+| `web/i18n.ts` | The texts of the window, in Japanese and English |
 | `server/cmake.ts` | Building with CMake, making `CMakeLists.txt` |
 
 ## Development

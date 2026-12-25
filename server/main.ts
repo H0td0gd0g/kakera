@@ -5,7 +5,7 @@ import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, join, relative, resolve } from 'node:path';
 import { DEFAULTS, type Folder, type ServerEvent, type Settings } from '../shared/types.ts';
 import { build, findWine, includeFolders, Runner } from './build.ts';
 import { Clangd, writeCommands } from './clangd.ts';
@@ -21,6 +21,9 @@ const HOME = resolve(import.meta.dirname, '..');
 const STATE = join(CONFIG, 'state.json');
 const MAX_BODY = 20 * 1024 * 1024;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+
+/** For the terminal it was started from; the window has its own language. */
+const say = (ja: string, en: string) => (/^ja/.test(process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '') ? ja : en);
 
 let root: string | null = null;
 let settings: Settings = DEFAULTS;
@@ -83,10 +86,10 @@ async function describe(): Promise<Folder> {
     stopWatching = files.watchFolders(folders, async () => {
       if (root !== top) return;
       const next = await describe();
-      send({ type: 'files', files: next.files, truncated: next.truncated });
+      send({ type: 'files', files: next.files, folders: next.folders, truncated: next.truncated });
     });
   }
-  return { root: top, name: basename(top), files: found, truncated, settings };
+  return { root: top, name: basename(top), files: found, folders: folders.slice(1).map((path) => relative(top, path)), truncated, settings };
 }
 
 async function openFolder(path: string): Promise<Folder> {
@@ -132,7 +135,7 @@ const HANDLERS: Record<string, Handler> = {
     wine: (await findWine()) !== null,
     home: homedir(),
   }),
-  state: ({ key, value }) => updateState((state) => void (['theme', 'layouts', 'sizes'].includes(key) && (key === 'layouts' ? (state.layouts = { ...state.layouts, ...value }) : (state[key] = value)))),
+  state: ({ key, value }) => updateState((state) => void (['theme', 'language', 'layouts', 'sizes'].includes(key) && (key === 'layouts' ? (state.layouts = { ...state.layouts, ...value }) : (state[key] = value)))),
   forget: ({ path }) => updateState((state) => void (state.recent = (state.recent ?? []).filter((x: string) => x !== path))),
   browse: ({ path }) => files.folders(path ? text(path) : null),
   openFolder: ({ path }) => openFolder(text(path)),
@@ -155,6 +158,10 @@ const HANDLERS: Record<string, Handler> = {
   save: async ({ path, text: content, mtime, encoding, eol }) => ({ mtime: await files.save(folder(), text(path), text(content), Number(mtime), text(encoding), text(eol)) }),
   create: async ({ path, text: content }) => {
     await files.create(folder(), text(path), text(content));
+    return describe();
+  },
+  createFolder: async ({ path }) => {
+    await files.createFolder(folder(), text(path));
     return describe();
   },
   rename: async ({ from, to }) => {
@@ -247,7 +254,7 @@ const server = createServer(async (request, response) => {
       response.writeHead(302, { Location: '/', 'Set-Cookie': `kakera_${port}=${session}; HttpOnly; SameSite=Strict; Path=/` });
       return response.end();
     }
-    if (!allowed(request)) return reply(403, 'アイコンか kakera コマンドから開いてください。', 'text/plain; charset=utf-8');
+    if (!allowed(request)) return reply(403, say('アイコンか kakera コマンドから開いてください。', 'Open Kakera from its icon or with the kakera command.'), 'text/plain; charset=utf-8');
 
     if (url.pathname === '/api/events') {
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
@@ -304,7 +311,7 @@ process.on('SIGINT', quit);
 const [argument] = process.argv.slice(2).filter((x) => !x.startsWith('--'));
 if (argument) {
   await openFolder(argument).catch((error) => {
-    console.error(error instanceof AppError ? `開けません: ${argument}` : error);
+    console.error(error instanceof AppError ? say(`開けません: ${argument}`, `Cannot open: ${argument}`) : error);
     process.exit(1);
   });
 }
@@ -319,7 +326,7 @@ server.listen(Number(process.env.KAKERA_PORT ?? 0), '127.0.0.1', () => {
     `--app=${address}`, `--user-data-dir=${join(DATA, 'window')}`, '--class=Kakera', '--no-first-run', '--no-default-browser-check',
     '--disable-background-mode', '--disable-background-networking', '--disable-component-update', '--disable-sync',
   ], { stdio: 'ignore', detached: true }).on('error', () => {
-    console.error(`${browser} を起動できません。`);
+    console.error(say(`${browser} を起動できません。`, `Cannot start ${browser}.`));
     process.exit(1);
   }).unref();
 });

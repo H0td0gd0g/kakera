@@ -11,6 +11,7 @@ scripts/install.sh       # メニューとデスクトップのアイコン、ka
 ```
 
 ウィンドウを閉じると終わります。書いた内容は自動で保存されます。
+表示する言語は、右上の「日本語」「EN」で切り替えます。最初はシステムの言語に合わせます。
 
 ## 必要なもの
 
@@ -54,6 +55,13 @@ Debian 13やKaliなど、Node.js 20.11以降がaptにある環境なら、`sudo 
 | Ctrl+F4 | 今の枠を閉じる |
 | Ctrl+Z、Ctrl+Shift+ZかCtrl+Y | 元に戻す、やり直す（CLionのCtrl+Yは行の削除） |
 
+## ファイルとフォルダ
+
+左の一覧で、フォルダは押すと開閉します。閉じているフォルダの右の数字は、中のエラーの数です。
+ファイルとフォルダは、一覧の右上のボタンか、フォルダを右クリックして追加します。
+ファイルの「名前を変える」で `src/util.cpp` のように書くと、別のフォルダへ移せます。
+`build`、`cmake-build-*`、`node_modules`、`.` で始まるフォルダは表示しません。
+
 ## 編集する範囲を決める
 
 - 行を選んで右クリックし「選んだ範囲だけを開く」。行番号をドラッグすると、行ごと選べます。
@@ -96,6 +104,7 @@ Debian 13やKaliなど、Node.js 20.11以降がaptにある環境なら、`sudo 
 | `web/shown.ts`、`web/docs.ts` | 一部だけを見せる、元に戻す、保存 |
 | `server/build.ts`、`server/toolchain.ts` | ビルド、実行、対応表 |
 | `server/terminal.ts`、`server/pty.py`、`web/terminal.ts` | ターミナル |
+| `web/i18n.ts` | 画面の文言（日本語と英語） |
 | `server/cmake.ts` | CMakeでのビルド、`CMakeLists.txt` を作る |
 
 ## 開発

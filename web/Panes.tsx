@@ -3,9 +3,10 @@ import { type DragEvent, Fragment, useEffect, useRef, useState } from 'react';
 import { makeView, showMarks } from './editor.ts';
 import { editorMenu, paneMenu } from './menus.ts';
 import { setShown, synced } from './shown.ts';
-import { DRAG, PART_NAMES } from './Sidebar.tsx';
+import { DRAG } from './Sidebar.tsx';
 import { closeFile, closePane, docs, fail, goals, openPart, type PaneInfo, type Place, renamePane, rememberSizes, resize, startPart, toggleSidebar, useStore, views } from './store.ts';
 import { Button, Divider, ICON, IconButton } from './ui.tsx';
+import { kindName, tr } from './i18n.ts';
 
 const LEAST = 90;
 
@@ -13,7 +14,7 @@ export function Panes() {
   const columns = useStore((s) => s.columns);
   const box = useRef<HTMLDivElement>(null);
   const sidebar = useStore((s) => s.sidebar);
-  if (!columns.length) return <div className="flex flex-1 items-center justify-center text-sub">{sidebar ? '左の一覧から、開きたい部分を選んでください。' : <Button onClick={toggleSidebar}>ファイル一覧を開く</Button>}</div>;
+  if (!columns.length) return <div className="flex flex-1 items-center justify-center text-sub">{sidebar ? tr('chooseLeft') : <Button onClick={toggleSidebar}>{tr('openList')}</Button>}</div>;
   return (
     <div ref={box} className="flex min-h-0 min-w-0 flex-1">
       {columns.map((c, k) => (
@@ -66,7 +67,7 @@ function PaneBox({ pane }: { pane: PaneInfo }) {
   const doc = docs.get(path);
   const part = key === 'all' ? undefined : doc?.part(key);
   const empty = !!doc && key !== 'all' && !part?.ranges.length && begun === null;
-  const name = key.startsWith('my:') ? (part?.name ?? '範囲') : key.startsWith('fn:') ? key.slice(3).replace(/#\d+$/, '') : PART_NAMES[key];
+  const name = key.startsWith('my:') ? (part?.name ?? tr('range')) : key.startsWith('fn:') ? key.slice(3).replace(/#\d+$/, '') : kindName(key);
 
   const place = (e: DragEvent): Place => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -101,26 +102,26 @@ function PaneBox({ pane }: { pane: PaneInfo }) {
       <header className={`flex h-8 shrink-0 items-center gap-2 border-b border-border pl-3 pr-1 ${active && !alone ? 'bg-hover' : 'bg-frame'}`} onMouseDown={() => useStore.setState({ active: id })} onContextMenu={(e) => (e.preventDefault(), paneMenu(pane, e.clientX, e.clientY))}>
         <span className={`truncate font-semibold ${key.startsWith('fn:') ? 'font-mono' : ''}`}>{name}</span>
         <span className="min-w-0 shrink truncate font-mono text-[12px] text-sub" title={path}>{path}</span>
-        {doc?.readOnly && <span className="shrink-0 text-[12px] text-sub">読み取り専用</span>}
-        {doc?.scan.broken && key !== 'all' && <span className="shrink-0 truncate text-[12px] text-in-progress">かっこの数が合っていません</span>}
+        {doc?.readOnly && <span className="shrink-0 text-[12px] text-sub">{tr('readOnly')}</span>}
+        {doc?.scan.broken && key !== 'all' && <span className="shrink-0 truncate text-[12px] text-in-progress">{tr('braces')}</span>}
         <span className="flex-1" />
-        <IconButton label="閉じる（Ctrl+F4）" className="!size-6" onClick={() => closePane(id)}><X {...ICON} size={14} /></IconButton>
+        <IconButton label={tr('closeTip')} className="!size-6" onClick={() => closePane(id)}><X {...ICON} size={14} /></IconButton>
       </header>
       {doc && (doc.save === 'changedElsewhere' || doc.save === 'deleted') && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-          <span>{doc.save === 'deleted' ? 'このファイルは、ほかの場所で削除されました。' : 'このファイルは、ほかの場所でも変更されました。'}</span>
-          {doc.save === 'changedElsewhere' && <Button onClick={() => void doc.reload().catch(fail)}>ほかの変更を読み込む</Button>}
-          {doc.save === 'deleted' && <Button onClick={() => closeFile(path)}>閉じる</Button>}
-          <Button onClick={() => void doc.overwrite().catch(fail)}>この画面の内容で保存</Button>
+          <span>{doc.save === 'deleted' ? tr('deletedElsewhere') : tr('changedElsewhere')}</span>
+          {doc.save === 'changedElsewhere' && <Button onClick={() => void doc.reload().catch(fail)}>{tr('takeTheirs')}</Button>}
+          {doc.save === 'deleted' && <Button onClick={() => closeFile(path)}>{tr('close')}</Button>}
+          <Button onClick={() => void doc.overwrite().catch(fail)}>{tr('keepMine')}</Button>
         </div>
       )}
       <div className="relative min-h-0 flex-1">
         {!doc ? null : empty ? (
           <div className="p-3 text-sub">
-            {/^(?:fn|my):/.test(key) ? 'この部分はなくなりました。' : (
+            {/^(?:fn|my):/.test(key) ? tr('partGone') : (
               <>
-                <p className="mb-2">{name}はまだありません。</p>
-                {!doc.readOnly && key !== 'other' && <Button onClick={() => setBegun(startPart(doc, key))}>書き始める</Button>}
+                <p className="mb-2">{tr('noneYet', { name })}</p>
+                {!doc.readOnly && key !== 'other' && <Button onClick={() => setBegun(startPart(doc, key))}>{tr('startWriting')}</Button>}
               </>
             )}
           </div>

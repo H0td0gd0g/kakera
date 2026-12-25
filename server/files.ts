@@ -185,6 +185,14 @@ export async function create(root: string, path: string, text: string) {
   await save(root, path, text, null, 'utf-8', 'lf');
 }
 
+export async function createFolder(root: string, path: string) {
+  // One that the list leaves out, such as `build`, would seem not to have been made.
+  if (!FILE_NAME.test(path) || path.split('/').some((x) => !x || SKIP.test(x))) throw new AppError('BAD_NAME', path);
+  const full = await inside(root, path);
+  if (await stat(full).catch(() => undefined)) throw new AppError('EXISTS', path);
+  await mkdir(full, { recursive: true });
+}
+
 export async function renameFile(root: string, from: string, to: string) {
   if (!FILE_NAME.test(to) || to.split('/').some((x) => !x || x.startsWith('.'))) throw new AppError('BAD_NAME', to);
   const [a, b] = [await inside(root, from), await inside(root, to)];

@@ -2,9 +2,9 @@ import { CornerLeftUp, Folder as FolderIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Settings } from '../shared/types.ts';
 import { call, explain } from './api.ts';
-import { PART_NAMES } from './Sidebar.tsx';
 import { changeSettings, docs, load, makeLists, newFolder, openFolder, openPart, refreshDesign, usesCMake, useStore } from './store.ts';
 import { Button, DialogBox, Field, ICON } from './ui.tsx';
+import { kindName, tr } from './i18n.ts';
 
 const close = () => useStore.setState({ dialog: null });
 
@@ -18,7 +18,7 @@ export function Dialogs() {
   return null;
 }
 
-const TEMPLATES = [['console', 'コンソール'], ['window', 'ウィンドウ'], ['dll', 'DLL']] as const;
+const TEMPLATES = ['console', 'window', 'dll'] as const;
 
 function FolderDialog({ create }: { create: boolean }) {
   const { home, folder } = useStore.getState();
@@ -45,35 +45,35 @@ function FolderDialog({ create }: { create: boolean }) {
     }
   };
   return (
-    <DialogBox title={create ? '新しいプロジェクト' : 'フォルダを開く'} onClose={close} width={560}>
+    <DialogBox title={create ? tr('newProject') : tr('openFolder')} onClose={close} width={560}>
       <div className="flex min-h-0 flex-col gap-3 p-4">
         {create && (
           <>
-            <label className="flex items-center gap-3"><span className="w-20 shrink-0">名前</span><Field autoFocus className="flex-1 font-mono" value={name} placeholder="例: MyTool" onChange={(e) => setName(e.target.value)} /></label>
+            <label className="flex items-center gap-3"><span className="w-20 shrink-0">{tr('name')}</span><Field autoFocus className="flex-1 font-mono" value={name} placeholder={tr('projectHint')} onChange={(e) => setName(e.target.value)} /></label>
             <div className="flex items-center gap-3">
-              <span className="w-20 shrink-0">種類</span>
+              <span className="w-20 shrink-0">{tr('template')}</span>
               <div role="radiogroup" className="flex">
-                {TEMPLATES.map(([key, text]) => <button key={key} type="button" role="radio" aria-checked={template === key} onClick={() => setTemplate(key)} className={`h-7 border border-field-border px-3 -ml-px first:ml-0 ${template === key ? 'bg-hover font-semibold text-accent' : 'hover:bg-hover'}`}>{text}</button>)}
+                {TEMPLATES.map((key) => <button key={key} type="button" role="radio" aria-checked={template === key} onClick={() => setTemplate(key)} className={`h-7 border border-field-border px-3 -ml-px first:ml-0 ${template === key ? 'bg-hover font-semibold text-accent' : 'hover:bg-hover'}`}>{tr(`template.${key}`)}</button>)}
               </div>
             </div>
           </>
         )}
         <form className="flex items-center gap-3" onSubmit={(e) => (e.preventDefault(), void browse(typed))}>
-          {create && <span className="w-20 shrink-0">作る場所</span>}
-          <Field aria-label="場所" className="flex-1 font-mono text-[12px]" value={typed} onChange={(e) => setTyped(e.target.value)} />
-          <Button type="submit">移動</Button>
+          {create && <span className="w-20 shrink-0">{tr('createIn')}</span>}
+          <Field aria-label={tr('place')} className="flex-1 font-mono text-[12px]" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <Button type="submit">{tr('go')}</Button>
         </form>
         <div className="h-64 overflow-y-auto border border-border">
-          {here?.parent && <button type="button" className="flex h-7 w-full items-center gap-2 px-2 text-left hover:bg-hover" onClick={() => void browse(here.parent!)}><CornerLeftUp {...ICON} className="text-sub" />上のフォルダ</button>}
+          {here?.parent && <button type="button" className="flex h-7 w-full items-center gap-2 px-2 text-left hover:bg-hover" onClick={() => void browse(here.parent!)}><CornerLeftUp {...ICON} className="text-sub" />{tr('parentFolder')}</button>}
           {here?.folders.map((f) => <button key={f} type="button" className="flex h-7 w-full items-center gap-2 px-2 text-left hover:bg-hover" onClick={() => void browse(`${here.path}/${f}`)}><FolderIcon {...ICON} className="shrink-0 text-sub" /><span className="truncate">{f}</span></button>)}
         </div>
         <p role="alert" className="min-h-5 text-on-hold">{error}</p>
         <div className="flex items-center justify-end gap-2">
-          {!create && here && <span className="mr-auto text-sub">このフォルダのC/C++ファイル: <span className="font-mono">{here.sources}</span></span>}
-          <Button onClick={close}>キャンセル</Button>
+          {!create && here && <span className="mr-auto text-sub">{tr('sourcesHere')}<span className="font-mono">{here.sources}</span></span>}
+          <Button onClick={close}>{tr('cancel')}</Button>
           {create
-            ? <Button primary disabled={busy || !name.trim() || !here} onClick={() => void go(() => newFolder(here!.path, name.trim(), template))}>作る</Button>
-            : <Button primary disabled={busy || !here} onClick={() => void go(() => openFolder(here!.path))}>このフォルダを開く</Button>}
+            ? <Button primary disabled={busy || !name.trim() || !here} onClick={() => void go(() => newFolder(here!.path, name.trim(), template))}>{tr('create')}</Button>
+            : <Button primary disabled={busy || !here} onClick={() => void go(() => openFolder(here!.path))}>{tr('openThis')}</Button>}
         </div>
       </div>
     </DialogBox>
@@ -98,23 +98,23 @@ function SettingsDialog() {
     close();
   };
   return (
-    <DialogBox title="このフォルダの設定" onClose={finish} width={520}>
+    <DialogBox title={tr('folderSettings')} onClose={finish} width={520}>
       <div className="flex flex-col gap-4 overflow-y-auto p-4">
-        <label className="flex items-center gap-3"><span className="w-28 shrink-0">実行時の引数</span><Field className="flex-1 font-mono" value={args} onChange={(e) => setArgs(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && finish()} /></label>
+        <label className="flex items-center gap-3"><span className="w-28 shrink-0">{tr('arguments')}</span><Field className="flex-1 font-mono" value={args} onChange={(e) => setArgs(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && finish()} /></label>
         <label className="flex items-start gap-3">
-          <span className="w-28 shrink-0 leading-7">インクルードパス</span>
+          <span className="w-28 shrink-0 leading-7">{tr('includePaths')}</span>
           <span className="flex flex-1 flex-col gap-1">
-            <textarea aria-label="インクルードパス" rows={3} wrap="off" spellCheck={false} placeholder="例: include" className="w-full resize-y rounded-sm border border-field-border bg-field px-2 py-1 font-mono" value={includes} onChange={(e) => setIncludes(e.target.value)} />
-            <span className="text-sub">1行に1つ。このフォルダからの場所か、/ や ~/ で始まる場所を書きます。</span>
+            <textarea aria-label={tr('includePaths')} rows={3} wrap="off" spellCheck={false} placeholder={tr('includeExample')} className="w-full resize-y rounded-sm border border-field-border bg-field px-2 py-1 font-mono" value={includes} onChange={(e) => setIncludes(e.target.value)} />
+            <span className="text-sub">{tr('includeHint')}</span>
           </span>
         </label>
         <div className="flex items-start gap-3">
           <span className="w-28 shrink-0 leading-7">CMake</span>
           <div className="flex flex-1 flex-col items-start gap-1">
             {cmake
-              ? <Button onClick={() => (finish(), openPart('CMakeLists.txt', 'all'))}>CMakeLists.txtを開く</Button>
-              : <Button disabled={busy} onClick={async () => (setBusy(true), await save(), await makeLists(), close())}>{busy ? '作っています…' : 'CMakeLists.txtを作る'}</Button>}
-            <p className="text-sub">{cmake ? 'このフォルダは CMakeLists.txt のとおりにビルドします。' : '作ると、CMakeでビルドするようになります。今は自動でビルドしています。'}</p>
+              ? <Button onClick={() => (finish(), openPart('CMakeLists.txt', 'all'))}>{tr('openLists')}</Button>
+              : <Button disabled={busy} onClick={async () => (setBusy(true), await save(), await makeLists(), close())}>{busy ? tr('makingLists') : tr('makeLists')}</Button>}
+            <p className="text-sub">{cmake ? tr('withLists') : tr('withoutLists')}</p>
           </div>
         </div>
       </div>
@@ -139,27 +139,27 @@ function CrescodeDialog() {
     close();
   };
   return (
-    <DialogBox title="Crescodeとつなぐ" onClose={close} width={440}>
+    <DialogBox title={tr('link.off')} onClose={close} width={440}>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
-        {state === 'list' && <p>このフォルダの設計図を選んでください。関数の状態が一覧に出て、まだない関数をそこから作れます。</p>}
+        {state === 'list' && <p>{tr('chooseDesign')}</p>}
         {state === 'login' && (
           <form className="flex gap-2" onSubmit={async (e) => {
             e.preventDefault();
             await call('login', { password }).then(() => (setPassword(''), void refreshDesign(), read()), (e) => setError(explain(e)));
           }}>
-            <Field autoFocus type="password" aria-label="Crescodeのパスワード" placeholder="Crescodeのパスワード" className="flex-1" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <Button primary type="submit" disabled={!password}>ログイン</Button>
+            <Field autoFocus type="password" aria-label={tr('password')} placeholder={tr('password')} className="flex-1" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Button primary type="submit" disabled={!password}>{tr('login')}</Button>
           </form>
         )}
         {error && <p role="alert" className="text-on-hold">{error}</p>}
-        {state === 'error' && <div><Button onClick={() => void read()}>もう一度つなぐ</Button></div>}
+        {state === 'error' && <div><Button onClick={() => void read()}>{tr('connectAgain')}</Button></div>}
         {state === 'list' && (
           <div className="border border-border">
             {projects?.map((p) => <button key={p.id} type="button" aria-pressed={p.id === linked} className={`flex h-8 w-full items-center px-3 text-left hover:bg-hover ${p.id === linked ? 'bg-hover font-semibold text-accent' : ''}`} onClick={() => void choose(p.id)}><span className="truncate">{p.name}</span></button>)}
-            {!projects?.length && <p className="px-3 py-2 text-sub">Crescodeにプロジェクトがありません。</p>}
+            {!projects?.length && <p className="px-3 py-2 text-sub">{tr('noProjects')}</p>}
           </div>
         )}
-        {linked && <div><Button onClick={() => void choose(null)}>つながりを外す</Button></div>}
+        {linked && <div><Button onClick={() => void choose(null)}>{tr('disconnect')}</Button></div>}
       </div>
     </DialogBox>
   );
@@ -174,8 +174,8 @@ function Rename({ title, name, done }: { title: string; name: string; done(name:
         close();
         if (text.trim() && text.trim() !== name) done(text.trim());
       }}>
-        <Field autoFocus aria-label="新しい名前" className="flex-1 font-mono" value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
-        <Button primary type="submit" disabled={!text.trim()}>変える</Button>
+        <Field autoFocus aria-label={tr('newName')} className="flex-1 font-mono" value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
+        <Button primary type="submit" disabled={!text.trim()}>{tr('change')}</Button>
       </form>
     </DialogBox>
   );
@@ -189,7 +189,7 @@ function GoTo() {
   useEffect(() => void Promise.all(files.slice(0, 200).map((f) => load(f.path).catch(() => {}))), []);
   const choices = files.flatMap((f) => [
     { path: f.path, key: 'all', name: f.path, order: 1 },
-    ...(docs.get(f.path)?.parts.filter((p) => p.count).map((p) => ({ path: f.path, key: p.key, name: p.name || PART_NAMES[p.key], order: p.kind === 'function' || p.kind === 'mine' ? 0 : 2 })) ?? []),
+    ...(docs.get(f.path)?.parts.filter((p) => p.count).map((p) => ({ path: f.path, key: p.key, name: p.name || kindName(p.key), order: p.kind === 'function' || p.kind === 'mine' ? 0 : 2 })) ?? []),
   ]);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -203,9 +203,9 @@ function GoTo() {
     openPart(c.path, c.key, beside ? 'right' : 'here');
   };
   return (
-    <DialogBox title="関数やファイルを開く" onClose={close} width={560}>
+    <DialogBox title={tr('goto')} onClose={close} width={560}>
       <div className="p-2">
-        <Field autoFocus aria-label="名前" placeholder="名前（Ctrl+Enterで横に開く）" className="w-full font-mono" value={query} onChange={(e) => (setQuery(e.target.value), setAt(0))}
+        <Field autoFocus aria-label={tr('name')} placeholder={tr('gotoHint')} className="w-full font-mono" value={query} onChange={(e) => (setQuery(e.target.value), setAt(0))}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
@@ -213,7 +213,10 @@ function GoTo() {
               setAt(next);
               document.getElementById(`go-${next}`)?.scrollIntoView({ block: 'nearest' });
             }
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) choose(at, e.ctrlKey);
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault(); // or the editor, which has the focus by then, gets a new line
+              choose(at, e.ctrlKey);
+            }
           }} />
       </div>
       <div className="h-80 overflow-y-auto pb-2">
@@ -223,7 +226,7 @@ function GoTo() {
             {c.name !== c.path && <span className="ml-auto truncate font-mono text-[12px] text-sub">{c.path}</span>}
           </button>
         ))}
-        {!found.length && <p className="px-4 py-1 text-sub">見つかりません。</p>}
+        {!found.length && <p className="px-4 py-1 text-sub">{tr('notFound')}</p>}
       </div>
     </DialogBox>
   );

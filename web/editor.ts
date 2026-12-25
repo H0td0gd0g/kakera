@@ -14,6 +14,7 @@ import type { Doc, Pane } from './docs.ts';
 import type { Mark } from './lsp.ts';
 import { edgeMoved, shown, showParts, synced } from './shown.ts';
 import { api, findUses, goBack, goTo, lsp, redraw, renameAt, splitMine, step, tell } from './store.ts';
+import { isJapanese, kindName, tr } from './i18n.ts';
 
 const colors = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.bool, t.null, t.self], color: 'var(--code-keyword)' },
@@ -45,7 +46,7 @@ function headersFor(doc: Doc, update: ViewUpdate) {
   const { edits, added } = addIncludes(text, fresh, api, doc.inherited, scan(text));
   if (!added.length) return;
   doc.edit(edits, true);
-  tell(`ヘッダーに ${added.map((h) => `<${h}>`).join(' ')} を追加しました。`);
+  tell(tr('headersAdded', { names: added.map((h) => `<${h}>`).join(' ') }));
 }
 
 /* ---- Checks for errors ---- */
@@ -58,7 +59,7 @@ export const hasCheck = (doc: Doc, position: number) => checkAt(doc, position) !
 export function insertCheck(doc: Doc, view: EditorView): boolean {
   const check = checkAt(doc, view.state.selection.main.head);
   if (!check) {
-    tell('ここには、エラー処理を付けられるWin32の呼び出しがありません。');
+    tell(tr('noCheck'));
     return true;
   }
   const more = addStdio(doc.text, doc.inherited, doc.path);
@@ -81,7 +82,7 @@ class CheckHint extends WidgetType {
   toDOM(view: EditorView) {
     const button = document.createElement('button');
     button.className = 'cm-check-hint';
-    button.textContent = 'エラー処理を付ける';
+    button.textContent = tr('addCheck');
     button.title = 'Alt+Enter';
     button.tabIndex = -1;
     button.onmousedown = (event) => {
@@ -256,7 +257,7 @@ const signatureHelp = (doc: Doc) => {
 export async function toDefinition(doc: Doc, position: number) {
   const answer = await lsp.ask('definition', doc, position);
   const place = Array.isArray(answer) ? answer[0] : answer;
-  if (!place) return tell('定義が見つかりません。');
+  if (!place) return tell(tr('noDefinition'));
   await goTo(lsp.path(place.uri), place.range.start.line + 1, place.range.start.character + 1);
 }
 
@@ -272,7 +273,8 @@ export function diagnosticsFor(state: EditorState, marks: Mark[]): Diagnostic[] 
 }
 export const showMarks = (view: EditorView, marks: Mark[]) => view.dispatch(setDiagnostics(view.state, diagnosticsFor(view.state, marks)));
 
-const PHRASES = {
+/** The search field of CodeMirror; its own words are English. */
+const JAPANESE = {
   Find: '検索', Replace: '置き換える文字', next: '次へ', previous: '前へ', all: 'すべて選ぶ', 'match case': '大文字と小文字を区別', regexp: '正規表現', 'by word': '単語ごと',
   replace: '置き換え', 'replace all': 'すべて置き換え', close: '閉じる', 'current match': '今の一致', 'on line': '行', 'replaced match on line $': '$行目を置き換えました', 'replaced $ matches': '$か所を置き換えました', 'Go to line': '行へ移動', go: '移動',
 };
@@ -318,7 +320,7 @@ export function makeView(parent: HTMLElement, doc: Doc, key: string, events: { f
         ...['F12', 'Ctrl-b'].map((key) => ({ key, run: (view: EditorView) => (void toDefinition(doc, view.state.selection.main.head), true) })),
         { key: 'Alt-F7', run: (view) => withName(view, (name, at) => void findUses(doc, at, name)) },
         { key: 'Shift-F6', run: (view) => withName(view, (name, at) => !doc.readOnly && renameAt(doc, at, name)) },
-        { key: 'Ctrl-Shift-e', run: (view) => (view.state.selection.ranges.some((r) => !r.empty) ? splitMine(doc, view.state.selection.ranges.filter((r) => !r.empty)) : tell('先に、開きたい範囲を選択してください。'), true) },
+        { key: 'Ctrl-Shift-e', run: (view) => (view.state.selection.ranges.some((r) => !r.empty) ? splitMine(doc, view.state.selection.ranges.filter((r) => !r.empty)) : tell(tr('selectRange')), true) },
         { key: 'Ctrl-Alt-ArrowLeft', run: () => (goBack(true), true) },
         { key: 'Ctrl-Alt-ArrowRight', run: () => (goBack(false), true) },
         { key: 'Ctrl-w', run: selectParentSyntax, preventDefault: true },
@@ -329,7 +331,7 @@ export function makeView(parent: HTMLElement, doc: Doc, key: string, events: { f
       ]),
     ),
     // In a part, Ctrl+F searches the whole folder in the panel below: most of the file is hidden here.
-    ...(whole ? [search({ top: true }), keymap.of(searchKeymap), EditorState.phrases.of(PHRASES)] : []),
+    ...(whole ? [search({ top: true }), keymap.of(searchKeymap), EditorState.phrases.of(isJapanese() ? JAPANESE : {})] : []),
     EditorView.domEventHandlers({
       focus: () => events.focused(),
       contextmenu: (event, view) => (events.menu(event, view), true),
@@ -408,8 +410,8 @@ function moveEdge(doc: Doc, pane: Pane, top: boolean, lines: number, begin: bool
   if (top) edge.from = text.line(Math.max(1, Math.min(last, first + lines))).from;
   else edge.to = text.line(Math.min(text.lines, Math.max(first, last + lines))).to;
   if (!pane.key.startsWith('my:')) {
-    const name = pane.key.startsWith('fn:') ? pane.key.slice(3) : ({ header: 'ヘッダー', type: '型・定数', variable: '変数' }[pane.key] ?? 'その他');
-    pane.key = doc.addMine(ranges, `${name} の周り`);
+    const name = pane.key.startsWith('fn:') ? pane.key.slice(3) : kindName(pane.key);
+    pane.key = doc.addMine(ranges, tr('around', { name }));
     pane.renamed(pane.key);
   }
   doc.changeMine(pane.key, { ranges });

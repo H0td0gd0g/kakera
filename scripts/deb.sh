@@ -19,8 +19,8 @@ cat >"$top/usr/share/applications/kakera.desktop" <<'END'
 [Desktop Entry]
 Type=Application
 Name=Kakera
-Comment=Win32 development on Linux, one part of a file at a time
-Comment[ja]=ファイルを部分ごとに開く、Win32開発用のエディタ
+Comment=A C and C++ editor that opens one part of a file at a time
+Comment[ja]=ファイルを部分ごとに開く、CとC++のエディタ
 Exec=kakera
 Icon=kakera
 Terminal=false
@@ -49,7 +49,8 @@ Priority: optional
 Installed-Size: $(du -sk "$top/usr" | cut -f1)
 Depends: nodejs (>= 20.11), chromium | google-chrome-stable | chromium-browser | microsoft-edge-stable | brave-browser, mingw-w64, cmake, make, python3
 Recommends: clangd, wine
-Description: editor for Win32 programs on Linux
- Opens a C or C++ file one part at a time, and builds it with MinGW-w64.
+Description: C and C++ editor that opens functions, not files
+ Opens a file one part at a time, and builds Windows programs with MinGW-w64.
+ Knows the Win32 API, but does not require it.
 END
 dpkg-deb --root-owner-group --build "$top" "dist/kakera_${version}_all.deb"

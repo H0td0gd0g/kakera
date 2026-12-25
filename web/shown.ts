@@ -5,6 +5,7 @@
 import { Annotation, type ChangeSpec, EditorSelection, EditorState, type Extension, Facet, RangeSet, type SelectionRange, StateEffect, StateField, type Text, Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
 import type { Range } from '../shared/scan.ts';
+import { tr } from './i18n.ts';
 
 /** Marks changes that come from the file itself rather than from typing in this pane. */
 export const synced = Annotation.define<boolean>();
@@ -29,8 +30,8 @@ class Edge extends WidgetType {
   toDOM(view: EditorView) {
     const edge = document.createElement('div');
     edge.className = `cm-edge ${this.top ? 'cm-edge-top' : 'cm-edge-bottom'}`;
-    edge.title = 'ドラッグすると、見える範囲が変わります';
-    edge.textContent = `${this.top ? '上' : '下'}に ${this.lines} 行`;
+    edge.title = tr('dragEdge');
+    edge.textContent = tr(this.top ? 'above' : 'below', { n: this.lines });
     edge.onpointerdown = (down) => {
       if (down.button !== 0) return;
       down.preventDefault();

@@ -26,7 +26,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
 const WINE = process.env.FAKE_WINE || process.env.PATH.split(':').some((dir) => dir && existsSync(join(dir, 'wine')));
 let count = 0;
 
-async function open(files, { path, settings, crescode } = {}) {
+async function open(files, { path, settings, crescode, locale = 'ja-JP' } = {}) {
   const n = count++;
   const root = path ?? join(base, `p${n}`, 'tool');
   mkdirSync(root, { recursive: true });
@@ -48,7 +48,7 @@ async function open(files, { path, settings, crescode } = {}) {
   server.stderr.on('data', (d) => (out += d));
   await until('server', () => out.includes('?key='));
   const address = out.trim().split('\n').find((l) => l.startsWith('http'));
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -729,6 +729,92 @@ const tests = {
     await page.locator('nav').waitFor();
     await app.close();
   },
+
+  async 'folders are in the list, also empty ones, and can be made there'() {
+    const app = await open({ 'main.cpp': MAIN, 'src/net/send.cpp': 'int Send() { return 1; }\n', 'src/log.h': '#pragma once\n' });
+    const { page } = app;
+    const nav = page.locator('nav');
+    mkdirSync(join(app.root, 'empty'));
+    await app.row('empty').waitFor();
+    assert.equal(await app.row('log.h').count(), 0, 'closed at first');
+    await app.row('src').click();
+    await app.row('log.h').waitFor();
+    const order = (await nav.locator('button[aria-expanded]').allInnerTexts()).map((x) => x.trim());
+    assert.deepEqual(order, ['empty', 'src', 'net', 'log.h', 'main.cpp']);
+    // Opened from elsewhere, a file is shown where it is.
+    await page.keyboard.press('Control+n');
+    await page.keyboard.type('Send');
+    await page.getByRole('dialog').getByText('src/net/send.cpp').first().waitFor();
+    await page.keyboard.press('Enter');
+    await app.pane('src/net/send.cpp Send').waitFor();
+    await app.row('send.cpp').waitFor();
+    await page.waitForTimeout(700);
+    assert.equal(app.read('src/net/send.cpp'), 'int Send() { return 1; }\n', 'the Enter that opened it is not typed into it');
+    await app.shot('folders');
+    await app.row('empty').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'ここにファイルを追加' }).click();
+    await page.keyboard.type('a.h\n');
+    await app.file('empty/a.h', (t) => t === '#pragma once\n');
+    await app.pane('empty/a.h ファイル全体').waitFor();
+    await app.row('src').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'ここにフォルダを追加' }).click();
+    await page.keyboard.type('ui\n');
+    await app.row('ui').waitFor();
+    assert.ok(existsSync(join(app.root, 'src/ui')));
+    await page.getByRole('button', { name: 'フォルダを追加', exact: true }).click();
+    await page.keyboard.type('build\n');
+    await page.getByText('この名前は使えません').waitFor();
+    assert.ok(!existsSync(join(app.root, 'build')));
+    await page.keyboard.press('Escape');
+    await app.row('net').click();
+    assert.equal(await app.row('send.cpp').count(), 0);
+    await page.waitForTimeout(700);
+    await page.reload();
+    await app.row('ui').waitFor();
+    assert.equal(await app.row('send.cpp').count(), 0, 'remembered');
+    await app.close();
+  },
+
+  async 'English and Japanese, changed without losing the place'() {
+    const app = await open({ 'main.cpp': MAIN }, { locale: 'en-US' });
+    const { page } = app;
+    const left = async () => (await page.locator('body').evaluate((e) => [e.innerText, ...[...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => [x.ariaLabel, x.title, x.placeholder])].join('\n'))).replaceAll('日本語', '').match(/[ぁ-んァ-ヶ一-龠].*/g);
+    await app.row('Headers').waitFor();
+    const main = app.pane('main.cpp wmain');
+    await main.locator('.cm-line').nth(4).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' // a');
+    assert.equal(await left(), null);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    assert.equal(await left(), null);
+    await page.keyboard.press('Escape');
+    await main.locator('.cm-line').nth(4).click({ button: 'right' });
+    assert.equal(await left(), null);
+    await page.keyboard.press('Escape');
+    await main.locator('.cm-line').nth(4).click();
+    await page.keyboard.press('End');
+    await page.getByRole('button', { name: '日本語' }).click();
+    await app.row('ヘッダー').waitFor();
+    await page.keyboard.type('b');
+    await app.file('main.cpp', (t) => t.includes('g_count); // ab\n'));
+    await page.keyboard.press('Control+z');
+    await app.file('main.cpp', (t) => !t.includes('// ab'));
+    await page.reload();
+    await app.row('ヘッダー').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ja', 'remembered');
+    await app.close();
+  },
+
+  async 'plain C and C++ need nothing of Win32'() {
+    const app = await open({ 'main.cpp': '#include <iostream>\n#include <vector>\n\nint Sum(const std::vector<int>& all)\n{\n    int sum = 0;\n    for (int x : all) sum += x;\n    return sum;\n}\n\nint main()\n{\n    std::cout << Sum({ 1, 2 }) << "\\n";\n}\n' });
+    await app.row('Sum').click();
+    await app.pane('main.cpp Sum').waitFor();
+    await app.page.keyboard.press('F7');
+    await app.page.getByText('ビルドできました').waitFor({ timeout: 40000 });
+    assert.ok(!app.read('main.cpp').includes('windows.h'));
+    await app.close();
+  },
+
   async 'the panes, their sizes and the theme are remembered'() {
     const app = await open({ 'main.cpp': MAIN });
     await app.row('ReadConfig').click({ modifiers: ['Control'] });

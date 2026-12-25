@@ -16,8 +16,8 @@ cat >"$menu" <<END
 [Desktop Entry]
 Type=Application
 Name=Kakera
-Comment=Win32 development on Linux, one part of a file at a time
-Comment[ja]=ファイルを部分ごとに開く、Win32開発用のエディタ
+Comment=A C and C++ editor that opens one part of a file at a time
+Comment[ja]=ファイルを部分ごとに開く、CとC++のエディタ
 Exec="$here/kakera"
 Icon=$here/web/public/icon.svg
 Terminal=false

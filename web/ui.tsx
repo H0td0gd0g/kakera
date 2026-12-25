@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { type ButtonHTMLAttributes, type ComponentProps, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Status } from '../shared/types.ts';
+import { tr } from './i18n.ts';
 
 export const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
@@ -20,15 +21,10 @@ export const Field = ({ className = '', ...rest }: ComponentProps<'input'>) => (
   <input spellCheck={false} autoComplete="off" className={`h-7 min-w-0 rounded-sm border border-field-border bg-field px-2 ${className}`} {...rest} />
 );
 
-export const STATUS: Record<Status, { text: string; color: string }> = {
-  todo: { text: '未着手', color: 'var(--todo)' },
-  in_progress: { text: '進行中', color: 'var(--in-progress)' },
-  done: { text: '完了', color: 'var(--done)' },
-  on_hold: { text: '保留', color: 'var(--on-hold)' },
-};
+export const STATUS: Record<Status, string> = { todo: 'var(--todo)', in_progress: 'var(--in-progress)', done: 'var(--done)', on_hold: 'var(--on-hold)' };
 /** Told apart by shape as well as by color. */
 export function StatusMark({ status }: { status: Status }) {
-  const { color } = STATUS[status];
+  const color = STATUS[status];
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke={color} strokeWidth="1.5" aria-hidden>
       <circle cx="6" cy="6" r="4.75" fill={status === 'done' ? color : 'none'} />
@@ -43,7 +39,7 @@ export function DialogBox({ title, onClose, width = 520, children }: { title: st
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    if (!box.current?.contains(document.activeElement)) (box.current?.querySelector<HTMLElement>('input,select,button:not([aria-label="閉じる"])') ?? box.current)?.focus();
+    if (!box.current?.contains(document.activeElement)) (box.current?.querySelector<HTMLElement>('input,select,button:not([data-close])') ?? box.current)?.focus();
     return () => before?.focus?.();
   }, []);
   return (
@@ -64,7 +60,7 @@ export function DialogBox({ title, onClose, width = 520, children }: { title: st
       <div ref={box} role="dialog" aria-modal aria-label={title} tabIndex={-1} style={{ width }} className="flex max-h-[76vh] max-w-full flex-col rounded-md border border-field-border bg-panel">
         <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-4 pr-2">
           <h2 className="font-semibold">{title}</h2>
-          <IconButton label="閉じる" tip={false} onClick={onClose}><X {...ICON} /></IconButton>
+          <IconButton data-close label={tr('close')} tip={false} onClick={onClose}><X {...ICON} /></IconButton>
         </div>
         {children}
       </div>

@@ -3,6 +3,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { call, explain } from './api.ts';
+import { tr } from './i18n.ts';
 
 const box = document.createElement('div');
 box.className = 'h-full';
@@ -76,7 +77,7 @@ export function received(text: string, at: number) {
 export function ended() {
   if (state === 'none') return;
   state = 'ended';
-  term?.write('\r\n\x1b[2m終わりました。Enterで新しく始めます。\x1b[0m\r\n');
+  term?.write(`\r\n\x1b[2m${tr('shellEnded')}\x1b[0m\r\n`);
 }
 /** Another folder was opened; its shell is another one. */
 export function leave() {
