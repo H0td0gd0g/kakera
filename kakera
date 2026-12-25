@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Opens Kakera. Closing the window ends it.
+#   kakera [folder]
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+[ -f "$here/dist/server.js" ] || "$here/scripts/build.sh"
+if [ -z "${KAKERA_BROWSER:-}" ]; then
+  for name in google-chrome-stable google-chrome chromium chromium-browser microsoft-edge brave-browser; do
+    if KAKERA_BROWSER=$(command -v "$name"); then break; fi
+  done
+  [ -n "$KAKERA_BROWSER" ] || { echo 'Google ChromeかChromiumが必要です。' >&2; exit 1; }
+  export KAKERA_BROWSER
+fi
+exec node "$here/dist/server.js" "$@"

@@ -1,0 +1,65 @@
+/* Every color in the app is defined here and nowhere else. */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #05051a;
+  --panel: #1a1745;
+  --border: #2e2a66;
+  --text: #f4f5ff;
+  --sub: #a9accf;
+  --button: #5464ff;
+  --button-hover: #4757f0;
+  --on-button: #ffffff;
+  --accent: #8b95ff;
+  --done: #12b76a;
+  --in-progress: #f5a524;
+  --on-hold: #ff4d3d;
+  --todo: #9296b5;
+  /* Derived surfaces */
+  --frame: #0e0c2c;
+  --hover: #262159;
+  --field: #0e0c2c;
+  --field-border: #5b579c;
+  --grid: #211e4d;
+  --arrow: #8286b3;
+  --scrim: rgb(5 5 26 / 0.7);
+  /* Code */
+  --code-keyword: #a5b4ff;
+  --code-type: #6ed3c9;
+  --code-string: #e6b673;
+  --code-number: #f0a0c0;
+  --code-comment: #9296b5;
+  --code-macro: #d2a8ff;
+  --selection: #34408f;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f6f7fc;
+  --panel: #ffffff;
+  --border: #d9dbec;
+  --text: #14122e;
+  --sub: #5a5d7a;
+  --button: #4350e6;
+  --button-hover: #3642cc;
+  --on-button: #ffffff;
+  --accent: #4350e6;
+  --done: #067647;
+  --in-progress: #b54708;
+  --on-hold: #d92d20;
+  --todo: #5f6480;
+  --frame: #eef0f9;
+  --hover: #eceefa;
+  --field: #ffffff;
+  --field-border: #8d90ae;
+  --grid: #dcdeed;
+  --arrow: #6d7192;
+  --scrim: rgb(20 18 46 / 0.4);
+  --code-keyword: #3a46c8;
+  --code-type: #0b6b66;
+  --code-string: #8f4508;
+  --code-number: #a8216b;
+  --code-comment: #5f6480;
+  --code-macro: #7a35b8;
+  --selection: #cdd3ff;
+}
